@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#0f9d6b"><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"><link rel="stylesheet" href="css/app.css"><title>Meus pedidos · SuperExpress</title></head>
+<body data-private>
+<header class="top"><div class="wrap top-in">
+  <a class="logo" href="/"><span class="logo-mark"><i class="fa-solid fa-basket-shopping"></i></span>SuperExpress</a>
+  <nav class="top-actions"><a class="btn ghost" href="profile.html"><i class="fa-regular fa-user"></i><span>Perfil</span></a><a class="btn soft" href="/"><i class="fa-solid fa-arrow-left"></i><span>Voltar às compras</span></a></nav>
+</div></header>
+<main class="wrap ped-wrap">
+  <h1><i class="fa-solid fa-receipt"></i> Meus pedidos</h1>
+  <p>Cada compra finalizada recebe um número de pedido.</p>
+  <div class="stats" id="stats"></div>
+  <form class="tbar" id="buscaForm"><input class="f-input" id="busca" type="search" placeholder="Buscar pelo número do pedido (ex.: PED-000012 ou 12)"><button class="btn pri" type="submit">Buscar</button><button class="btn" type="button" id="limpar" hidden>Limpar</button></form>
+  <div id="lista"></div>
+</main>
+<script src="js/auth.js"></script><script src="js/pedidos.js"></script><script src="js/meus-pedidos.js"></script>
+</body></html>

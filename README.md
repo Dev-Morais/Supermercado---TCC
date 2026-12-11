@@ -30,6 +30,14 @@ npm run migrar
 ```
 (pode rodar mais de uma vez: não duplica contas). Os carrinhos antigos não são copiados.
 
+## Pedidos (número do pedido e histórico)
+- Cada compra finalizada gera um **número de pedido** sequencial (`PED-000001`, `PED-000002`...), guardado com os itens e **os preços da hora da compra** (mudar o preço depois não altera pedidos antigos).
+- Ao finalizar, o carrinho é esvaziado, o botão **Finalizar compra** some e aparece a confirmação com o número do pedido. Um duplo clique não gera dois pedidos.
+- **Cliente:** botão **Meus pedidos** no topo da loja e no perfil (`pedidos.html`): mostra quantas compras já fez, o total gasto, o número de cada pedido, os itens de cada um e busca por número. API: `GET /api/pedidos` e `GET /api/pedidos/:numero` (cada cliente só vê os próprios).
+- **Administrador:** aba **Pedidos** no painel, com os pedidos de todos os clientes (busca por número, nome ou e-mail, paginação, itens de cada pedido, faturamento). Na aba **Contas**, o botão "N pedidos" filtra os pedidos de um cliente. API: `GET /api/admin/pedidos` e `GET /api/admin/pedidos/:numero`.
+- Pedidos de contas excluídas continuam no histórico do administrador (com o nome do cliente guardado).
+- Tabelas novas: `pedido` e `item_pedido` (criadas sozinhas ao iniciar). Compras feitas antes desta versão não têm número, porque não havia histórico.
+
 ## Feedback
 - **Clientes e visitantes:** botão **Feedback** no topo da loja (e no chat) abre a página `feedback.html`: tipo (elogio, sugestão, problema ou dúvida), nota de 1 a 5 estrelas, mensagem e, para visitantes, nome e e-mail opcionais.
 - **Clientes logados** acompanham em "Meus feedbacks" o status (Enviado, Em análise, Respondido) e a resposta da equipe.
@@ -80,12 +88,13 @@ embalagens (`pt`, `pct`, `un`, `cx`, `lata`, `dz`...) e palavras de ligação (`
 - Catálogo novo: ao atualizar, os produtos que faltam no banco são acrescentados sozinhos (estoque e preços que você editou não mudam).
 
 ## Estrutura
-- `public/` – telas (loja, login, cadastro, perfil) e `css/app.css`
+- `public/` – telas (loja, login, cadastro, perfil, pedidos, painel) e `css/app.css`
 - `server.js` – servidor, login (senha com scrypt, token assinado) e rotas
 - `chat.js` – assistente (fila de perguntas, variações, estoque)
 - `matcher.js` – interpretação da lista (normalização, Levenshtein, limiares T1 e Δ)
 - `criar-admin.js` – cria/promove a conta de administrador
-- `carrinho.js` – carrinho, limite de estoque, finalização do pedido
+- `carrinho.js` – carrinho, limite de estoque, finalização do pedido (gera o número do pedido)
+- `pedidos.js` – consulta de pedidos (histórico do cliente e visão do administrador)
 - `db.js` – banco PostgreSQL (cria o banco e as tabelas sozinho)
 - `.env` – configuração local (`DATABASE_URL`, `PORT`); copie de `.env.example`
 - `migrar-sqlite.js` – copia os dados da versão antiga (SQLite)
@@ -107,4 +116,4 @@ Padrões: T1 = 0.75, DELTA = 0.08.
 ## Observações
 - Compras simultâneas são protegidas por transação: se duas pessoas tentarem comprar a última unidade, só uma conclui.
 - O primeiro uso do OCR leva alguns segundos.
-- Finalizar a compra confere o estoque, baixa as quantidades e esvazia o carrinho (não guarda histórico de pedidos).
+- Finalizar a compra confere o estoque, baixa as quantidades, registra o pedido e esvazia o carrinho.

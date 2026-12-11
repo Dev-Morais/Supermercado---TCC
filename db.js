@@ -44,9 +44,19 @@ CREATE TABLE IF NOT EXISTS feedback (
   tipo TEXT NOT NULL, nota INTEGER, mensagem TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'novo', resposta TEXT NOT NULL DEFAULT '',
   criado_em BIGINT NOT NULL, respondido_em BIGINT);
 CREATE INDEX IF NOT EXISTS feedback_status_idx ON feedback (status, criado_em DESC);
-CREATE TABLE IF NOT EXISTS config (chave TEXT PRIMARY KEY, valor TEXT NOT NULL);`;
+CREATE TABLE IF NOT EXISTS config (chave TEXT PRIMARY KEY, valor TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS pedido (
+  id SERIAL PRIMARY KEY, numero TEXT UNIQUE NOT NULL, usuario_id INTEGER REFERENCES usuario(id) ON DELETE SET NULL, dono TEXT NOT NULL,
+  cliente_nome TEXT NOT NULL DEFAULT '', cliente_email TEXT NOT NULL DEFAULT '', total DOUBLE PRECISION NOT NULL,
+  status TEXT NOT NULL DEFAULT 'confirmado', criado_em BIGINT NOT NULL);
+CREATE INDEX IF NOT EXISTS pedido_usuario_idx ON pedido (usuario_id, criado_em DESC);
+CREATE INDEX IF NOT EXISTS pedido_criado_idx ON pedido (criado_em DESC);
+CREATE TABLE IF NOT EXISTS item_pedido (
+  id SERIAL PRIMARY KEY, pedido_id INTEGER NOT NULL REFERENCES pedido(id) ON DELETE CASCADE, produto_id INTEGER,
+  nome TEXT NOT NULL, icone TEXT, preco DOUBLE PRECISION NOT NULL, quantidade DOUBLE PRECISION NOT NULL, granel INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS item_pedido_idx ON item_pedido (pedido_id);`;
 
-// Se o banco ainda não existe, cria (precisa de um usuário com permissão, como o "postgres")
+
 async function garantirBanco() {
   try { await pool.query("SELECT 1"); return; }
   catch (e) {
@@ -68,8 +78,6 @@ const lerCsv = () => fs.readFileSync(path.join(__dirname, "produtos.csv"), "utf8
   return [base, variante, marca, tamanho, nome, categoria, p, antigo ? parseFloat(antigo) : p, icone, parseFloat(estoque) || 0, parseInt(granel) || 0];
 });
 
-// Cria as tabelas e carrega o catálogo (produtos.csv). Versões novas do CSV só acrescentam o que falta:
-// estoque/preço editados e produtos já existentes não são alterados.
 async function iniciar() {
   try { await garantirBanco(); }
   catch (e) {

@@ -40,20 +40,43 @@ async function migrar(de, para) {
   await limpar(de);
 }
 
-// Finaliza: confere o estoque, baixa as quantidades (em transação) e esvazia o carrinho
+// Número do pedido: PED-000001, PED-000002... (sequencial, fácil de ditar por telefone)
+const numeroPedido = id => "PED-" + String(id).padStart(6, "0");
+
+// Finaliza: confere o estoque, baixa as quantidades, REGISTRA O PEDIDO (com os preços da hora da compra) e esvazia o carrinho.
+// Tudo numa única transação. As linhas do carrinho ficam travadas (FOR UPDATE): um duplo clique no botão
+// não gera dois pedidos — a segunda chamada espera, encontra o carrinho vazio e recebe erro 400.
 async function finalizar(dono) {
-  const its = await listar(dono);
-  if (!its.length) throw erro(400, "Seu carrinho está vazio.");
-  const problemas = its.filter(i => i.estoque <= 0 || i.quantidade > i.estoque);
+  const previa = await listar(dono);
+  if (!previa.length) throw erro(400, "Seu carrinho está vazio.");
+  const problemas = previa.filter(i => i.estoque <= 0 || i.quantidade > i.estoque);
   if (problemas.length) return { problemas };
-  await db.tx(async t => {
+  const uid = dono.startsWith("u:") ? Number(dono.slice(2)) : null;
+  return db.tx(async t => {
+    const its = await t.all(`SELECT produto_id AS "produtoId", quantidade FROM item_carrinho WHERE dono = $1 ORDER BY id FOR UPDATE`, [dono]);
+    if (!its.length) throw erro(400, "Seu carrinho está vazio. Se você acabou de finalizar, o pedido já foi registrado (veja “Meus pedidos”).");
+    const cli = uid ? await t.one("SELECT nome, email FROM usuario WHERE id = $1", [uid]) : null;
+    const linhas = [];
     for (const i of its) {
       // a condição "estoque >= qtd" impede vender o que acabou de sair (compras simultâneas)
-      const r = await t.query("UPDATE produto SET estoque = GREATEST(0, ROUND((estoque - $1)::numeric, 3)) WHERE id = $2 AND estoque >= $1", [i.quantidade, i.produtoId]);
-      if (r.rowCount === 0) throw erro(409, `“${i.nome}” ficou sem estoque suficiente. Confira o carrinho.`);
+      const r = await t.query(`UPDATE produto SET estoque = GREATEST(0, ROUND((estoque - $1)::numeric, 3)) WHERE id = $2 AND estoque >= $1
+        RETURNING nome, preco, icone, granel`, [i.quantidade, i.produtoId]);
+      if (r.rowCount === 0) {
+        const p = await t.one("SELECT nome FROM produto WHERE id = $1", [i.produtoId]);
+        throw erro(409, `“${p ? p.nome : "Um produto"}” ficou sem estoque suficiente. Confira o carrinho.`);
+      }
+      linhas.push({ ...r.rows[0], produtoId: i.produtoId, quantidade: i.quantidade });
     }
+    const total = +linhas.reduce((a, l) => a + l.preco * l.quantidade, 0).toFixed(2), agora = Date.now();
+    const id = (await t.one("SELECT nextval(pg_get_serial_sequence('pedido','id')) AS id")).id, numero = numeroPedido(id);
+    await t.query(`INSERT INTO pedido (id, numero, usuario_id, dono, cliente_nome, cliente_email, total, criado_em) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+      [id, numero, cli ? uid : null, dono, cli ? cli.nome : "Visitante", cli ? cli.email : "", total, agora]);
+    for (const l of linhas)
+      await t.query(`INSERT INTO item_pedido (pedido_id, produto_id, nome, icone, preco, quantidade, granel) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+        [id, l.produtoId, l.nome, l.icone, l.preco, l.quantidade, l.granel]);
     await t.query("DELETE FROM item_carrinho WHERE dono = $1", [dono]);
+    return { numero, pedidoId: id, criadoEm: agora, itens: linhas.length, total, carrinho: [],
+      detalhe: linhas.map(l => ({ nome: l.nome, icone: l.icone, preco: l.preco, quantidade: l.quantidade, granel: !!l.granel })) };
   });
-  return { numero: Date.now().toString(36).toUpperCase(), itens: its.length, total: +its.reduce((a, i) => a + i.preco * i.quantidade, 0).toFixed(2) };
 }
-module.exports = { erro, produto, dto, listar, definir, adicionar, limpar, migrar, finalizar };
+module.exports = { erro, produto, dto, listar, definir, adicionar, limpar, migrar, finalizar, numeroPedido };

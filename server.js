@@ -1,7 +1,7 @@
 const db = require("./db"); // também carrega o arquivo .env
 const express = require("express"), multer = require("multer"), crypto = require("crypto");
 const fs = require("fs"), path = require("path");
-const K = require("./carrinho"), chat = require("./chat"), M = require("./matcher");
+const K = require("./carrinho"), chat = require("./chat"), M = require("./matcher"), P = require("./pedidos");
 const { erro } = K;
 
 const PORT = process.env.PORT || 8080;
@@ -123,6 +123,15 @@ app.post("/api/pedido", a(async (req, res) => {
   res.json(r);
 }));
 
+// Histórico do cliente logado: quantas compras já fez, com o número de cada pedido
+app.get("/api/pedidos", a(async (req, res) => res.json(await P.doUsuario(req.uid, req.query.busca))));
+app.get("/api/pedidos/:numero", a(async (req, res) => {
+  const p = await P.detalhe(req.params.numero);
+  // o cliente só vê os próprios pedidos (o administrador usa /api/admin/pedidos)
+  if (!p || p.usuarioId !== req.uid) throw erro(404, "Pedido não encontrado.");
+  res.json(p);
+}));
+
 /* ---------- Feedback (clientes e visitantes enviam; o administrador responde) ---------- */
 const TIPOS_FB = ["elogio", "sugestao", "problema", "duvida"], STATUS_FB = ["novo", "lido", "resolvido"];
 const fbDto = f => ({ id: f.id, tipo: f.tipo, nota: f.nota, mensagem: f.mensagem, nome: f.nome, email: f.email, status: f.status, resposta: f.resposta, criadoEm: f.criado_em, respondidoEm: f.respondido_em });
@@ -159,10 +168,20 @@ const contar = async sql => (await db.one(sql)).c;
 adm.get("/resumo", a(async (req, res) => {
   res.json({ senhaPadrao: confere("123456", (await usuario(req.uid)).senha_hash), usuarios: await contar("SELECT COUNT(*) AS c FROM usuario"), admins: await admins(),
     produtos: await contar("SELECT COUNT(*) AS c FROM produto"), esgotados: await contar("SELECT COUNT(*) AS c FROM produto WHERE estoque <= 0"),
-    baixos: await contar("SELECT COUNT(*) AS c FROM produto WHERE estoque > 0 AND estoque <= 5"), feedbacksNovos: await contar("SELECT COUNT(*) AS c FROM feedback WHERE status = 'novo'") });
+    baixos: await contar("SELECT COUNT(*) AS c FROM produto WHERE estoque > 0 AND estoque <= 5"), feedbacksNovos: await contar("SELECT COUNT(*) AS c FROM feedback WHERE status = 'novo'"),
+    pedidos: await contar("SELECT COUNT(*) AS c FROM pedido"), faturamento: +(await contar("SELECT COALESCE(SUM(total), 0) AS c FROM pedido")).toFixed(2) });
 }));
 
-adm.get("/usuarios", a(async (req, res) => res.json((await db.all("SELECT * FROM usuario ORDER BY id")).map(u => ({ id: u.id, nome: u.nome, email: u.email, papel: u.papel, criadoEm: u.criado_em })))));
+adm.get("/usuarios", a(async (req, res) => res.json((await db.all("SELECT u.*, (SELECT COUNT(*) FROM pedido WHERE usuario_id = u.id) AS pedidos FROM usuario u ORDER BY u.id"))
+  .map(u => ({ id: u.id, nome: u.nome, email: u.email, papel: u.papel, criadoEm: u.criado_em, pedidos: u.pedidos })))));
+
+// Pedidos de todos os clientes (busca por número, nome ou e-mail; ?usuarioId= filtra um cliente; ?pagina=)
+adm.get("/pedidos", a(async (req, res) => res.json(await P.todos(req.query))));
+adm.get("/pedidos/:numero", a(async (req, res) => {
+  const p = await P.detalhe(req.params.numero);
+  if (!p) throw erro(404, "Pedido não encontrado.");
+  res.json(p);
+}));
 
 adm.put("/usuarios/:id/papel", a(async (req, res) => {
   const u = await alvo(req.params.id), papel = (req.body || {}).papel;

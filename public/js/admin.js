@@ -12,7 +12,7 @@ async function resumo() {
   const s = r.data;
   $("avisoSenha").hidden = !s.senhaPadrao;
   $("fbBadge").hidden = !s.feedbacksNovos; $("fbBadge").textContent = s.feedbacksNovos;
-  $("stats").innerHTML = [["Contas", s.usuarios, ""], ["Produtos", s.produtos, ""], ["Esgotados", s.esgotados, s.esgotados ? "bad" : ""], ["Estoque baixo", s.baixos, s.baixos ? "warn" : ""], ["Feedback novo", s.feedbacksNovos, s.feedbacksNovos ? "warn" : ""]]
+  $("stats").innerHTML = [["Contas", s.usuarios, ""], ["Produtos", s.produtos, ""], ["Esgotados", s.esgotados, s.esgotados ? "bad" : ""], ["Estoque baixo", s.baixos, s.baixos ? "warn" : ""], ["Feedback novo", s.feedbacksNovos, s.feedbacksNovos ? "warn" : ""], ["Pedidos", s.pedidos, ""], ["Faturamento", money(s.faturamento), ""]]
     .map(([n, v, c]) => `<div class="stat ${c}"><b>${v}</b><span>${n}</span></div>`).join("");
 }
 
@@ -58,6 +58,7 @@ function renderUsuarios() {
   $("tbUsuarios").innerHTML = usuarios.map(u => `<tr data-id="${u.id}">
     <td><b>${esc(u.nome)}</b>${u.id === eu.id ? ' <span class="badge-admin">você</span>' : ""}</td><td data-label="E-mail">${esc(u.email)}</td>
     <td data-label="Papel"><select class="mini" data-a="papel"><option value="cliente" ${u.papel === "cliente" ? "selected" : ""}>Cliente</option><option value="admin" ${u.papel === "admin" ? "selected" : ""}>Administrador</option></select></td>
+    <td data-label="Pedidos">${u.pedidos ? `<button class="btn" data-a="pedidos" style="padding:5px 11px;font-size:.82rem">${u.pedidos} ${u.pedidos === 1 ? "pedido" : "pedidos"}</button>` : "0"}</td>
     <td data-label="Desde">${new Date(u.criadoEm).toLocaleDateString("pt-BR")}</td>
     <td class="td-acts" data-label=""><div class="acts"><button class="btn" data-a="senha">Redefinir senha</button>${u.id === eu.id ? "" : '<button class="btn danger" data-a="excluir">Excluir</button>'}</div></td></tr>`).join("");
 }
@@ -72,6 +73,7 @@ $("tbUsuarios").addEventListener("change", async e => {
 $("tbUsuarios").addEventListener("click", async e => {
   const b = e.target.closest("button[data-a]"); if (!b) return;
   const id = +b.closest("tr").dataset.id, u = usuarios.find(x => x.id === id);
+  if (b.dataset.a === "pedidos") { pedUsuario = u; pedPagina = 1; return abrirAba("pedidos"); }
   if (b.dataset.a === "senha") {
     const nova = prompt(`Nova senha para ${u.nome} (mínimo 6 caracteres):`); if (!nova) return;
     const r = await api(`/api/admin/usuarios/${id}/senha`, "PUT", { nova }); toast(r.ok ? "Senha redefinida" : r.error, r.ok ? "ok" : "err");
@@ -82,12 +84,31 @@ $("tbUsuarios").addEventListener("click", async e => {
   }
 });
 
+function abrirAba(nome) {
+  document.querySelectorAll(".tabs .chip").forEach(c => c.classList.toggle("on", c.dataset.tab === nome));
+  ["produtos", "usuarios", "pedidos", "feedback"].forEach(a => { $("aba-" + a).hidden = a !== nome; });
+  if (nome === "feedback") carregarFb();
+  if (nome === "pedidos") carregarPed();
+}
 document.querySelector(".tabs").addEventListener("click", e => {
-  const b = e.target.closest("[data-tab]"); if (!b) return;
-  document.querySelectorAll(".tabs .chip").forEach(c => c.classList.toggle("on", c === b));
-  $("aba-produtos").hidden = b.dataset.tab !== "produtos"; $("aba-usuarios").hidden = b.dataset.tab !== "usuarios";
-  $("aba-feedback").hidden = b.dataset.tab !== "feedback"; if (b.dataset.tab === "feedback") carregarFb();
+  const b = e.target.closest("[data-tab]"); if (b) abrirAba(b.dataset.tab);
 });
+
+/* ---------- Pedidos (todos os clientes) ---------- */
+let pedUsuario = null, pedPagina = 1, pedTotalPags = 1;
+Pedidos.ligar($("listaPed"), n => "/api/admin/pedidos/" + encodeURIComponent(n));
+async function carregarPed() {
+  const q = new URLSearchParams({ pagina: pedPagina }); if ($("pedBusca").value.trim()) q.set("busca", $("pedBusca").value.trim()); if (pedUsuario) q.set("usuarioId", pedUsuario.id);
+  const r = await api("/api/admin/pedidos?" + q); if (!r.ok) return toast(r.error, "err");
+  const d = r.data; pedTotalPags = Math.max(1, Math.ceil(d.total / d.porPagina));
+  $("pedResumo").textContent = `${d.total} pedido(s) · ${money(d.faturamento)}`;
+  $("pedFiltro").innerHTML = pedUsuario ? `<span class="filtro-cli">Cliente: ${esc(pedUsuario.nome)}<button type="button" id="pedLimparCli" aria-label="Remover filtro">✕</button></span>` : "";
+  $("listaPed").innerHTML = d.pedidos.map(p => Pedidos.card(p, true)).join("") || `<p class="vazio-fb">Nenhum pedido encontrado.</p>`;
+  $("pedPag").textContent = `Página ${pedPagina} de ${pedTotalPags}`; $("pedAnt").disabled = pedPagina <= 1; $("pedProx").disabled = pedPagina >= pedTotalPags;
+}
+$("pedForm").addEventListener("submit", e => { e.preventDefault(); pedPagina = 1; carregarPed(); });
+$("pedFiltro").addEventListener("click", e => { if (e.target.closest("#pedLimparCli")) { pedUsuario = null; pedPagina = 1; carregarPed(); } });
+$("pedAnt").onclick = () => { pedPagina--; carregarPed(); }; $("pedProx").onclick = () => { pedPagina++; carregarPed(); };
 
 /* ---------- Feedback ---------- */
 const TIPO_FB = { elogio: ["👍", "Elogio"], sugestao: ["💡", "Sugestão"], problema: ["⚠️", "Problema"], duvida: ["❓", "Dúvida"] };

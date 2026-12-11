@@ -319,3 +319,21 @@ button,a,.chip,.op,.pill,.tipo{-webkit-tap-highlight-color:transparent;touch-act
   .chat-f textarea{min-height:44px}
 }
 #como{margin:0 0 12px}
+
+/* ===== pedidos (cliente e painel) ===== */
+.ped{background:var(--surface);border:1px solid var(--line);border-radius:14px;margin-bottom:10px;overflow:hidden}
+.ped summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;cursor:pointer;list-style:none}
+.ped summary::-webkit-details-marker{display:none}
+.ped summary:hover,.ped[open] summary{background:var(--bubble)}
+.ped .p-num{font-weight:800;font-size:1.02rem;letter-spacing:.01em}
+.ped .p-sub{color:var(--muted);font-size:.84rem}
+.ped .p-tot{font-weight:800;color:var(--brand-d);white-space:nowrap}
+.ped .p-tot::after{content:" ▾";color:var(--muted);font-weight:400}.ped[open] .p-tot::after{content:" ▴"}
+.ped .p-itens{border-top:1px solid var(--line);padding:6px 16px 12px}
+.ped .p-it{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px dashed var(--line)}
+.ped .p-it small{color:var(--muted)}
+.ped .p-fim{display:flex;justify-content:space-between;padding-top:10px;font-weight:800}
+.ped-wrap{padding:26px 0 70px}.ped-wrap h1{font-size:clamp(1.4rem,4vw,1.9rem);letter-spacing:-.03em;margin-bottom:4px}.ped-wrap>p{color:var(--muted)}
+.pager{display:flex;justify-content:center;align-items:center;gap:12px;margin-top:14px;color:var(--muted);font-size:.9rem}
+.filtro-cli{display:inline-flex;align-items:center;gap:8px;background:var(--brand-l);color:var(--brand-d);border-radius:99px;padding:5px 6px 5px 14px;font-weight:700;font-size:.84rem}
+.filtro-cli button{border:0;background:var(--surface);border-radius:50%;width:24px;height:24px;cursor:pointer}

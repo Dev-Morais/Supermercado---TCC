@@ -96,6 +96,7 @@ $("grade").addEventListener("click", async e => {
 const problema = i => i.estoque <= 0 ? "Esgotado" : i.quantidade > i.estoque ? `Só ${fmtN(i.estoque, i.granel ? 1 : 0)}${i.granel ? " kg" : ""} em estoque` : "";
 function renderCarrinho() {
   $("badge").textContent = carrinho.length;
+  $("gaveta").querySelector("footer").hidden = !carrinho.length; // carrinho vazio: sem Total nem "Finalizar compra"
   $("total").textContent = money(carrinho.reduce((a, i) => a + i.preco * i.quantidade, 0));
   $("aviso").hidden = !carrinho.some(problema);
   $("itens").innerHTML = carrinho.length ? carrinho.map(i => `<div class="item">
@@ -114,20 +115,25 @@ $("itens").addEventListener("click", async e => {
   mudarQtd(id, q);
 });
 const gaveta = on => { $("gaveta").classList.toggle("on", on); $("scrim").classList.toggle("on", on); };
-$("abrirCarrinho").onclick = () => gaveta(true);
+$("abrirCarrinho").onclick = () => { renderCarrinho(); gaveta(true); }; // reabrir após uma compra mostra o carrinho vazio
 $("fecharCarrinho").onclick = $("scrim").onclick = () => gaveta(false);
 $("resolver").onclick = () => { gaveta(false); abrirChat(); conferir(); };
 
 $("finalizar").onclick = async () => {
   if (!carrinho.length) return toast("Seu carrinho está vazio", "err");
   if (!Auth.current()) { toast("Entre na sua conta para finalizar", "err"); return setTimeout(() => (location.href = "index.html"), 900); }
+  const btn = $("finalizar"); if (btn.disabled) return;
+  btn.disabled = true; // evita duplo clique enquanto o pedido é registrado
   const r = await api("/api/pedido", "POST");
+  btn.disabled = false;
   if (r.ok) {
-    setCarrinho([]); carregarProdutos();
-    $("itens").innerHTML = `<div class="sucesso"><i class="fa-solid fa-circle-check"></i><h4>Pedido ${esc(r.data.numero)} confirmado!</h4><p>${r.data.itens} item(ns) · ${money(r.data.total)}</p><button class="btn pri" id="seguir">Continuar comprando</button></div>`;
+    setCarrinho([]); carregarProdutos(); // esvazia o carrinho e esconde o rodapé com o botão de finalizar
+    $("itens").innerHTML = `<div class="sucesso"><i class="fa-solid fa-circle-check"></i><h4>Pedido ${esc(r.data.numero)} confirmado!</h4><p>${r.data.itens} item(ns) · ${money(r.data.total)}</p>
+      <p style="margin-top:8px;font-size:.88rem">Guarde o número do pedido: você pode consultá-lo em “Meus pedidos”.</p>
+      <div style="display:grid;gap:10px;margin-top:18px"><a class="btn pri" href="pedidos.html" style="margin:0"><i class="fa-solid fa-receipt"></i> Ver meus pedidos</a><button class="btn" id="seguir" style="margin:0">Continuar comprando</button></div></div>`;
     $("seguir").onclick = () => { gaveta(false); renderCarrinho(); };
   } else if (r.status === 409) { toast(r.error, "err"); gaveta(false); abrirChat(); conferir(); }
-  else toast(r.error, "err");
+  else { toast(r.error, "err"); const c = await api("/api/carrinho"); if (c.ok) setCarrinho(c.data); }
 };
 
 /* ---------- Assistente ---------- */
@@ -230,7 +236,7 @@ $("arquivo").addEventListener("change", async () => {
 
 /* ---------- Início ---------- */
 async function carregarProdutos() { const p = await api("/api/produtos"); if (p.ok) { produtos = p.data; renderGrade(); } }
-function conta() { const u = Auth.current(); $("adminBtn").hidden = !(u && u.role === "admin"); $("contaBtn").href = u ? "profile.html" : "index.html"; $("contaBtn").lastElementChild.textContent = u ? u.name.split(" ")[0] : "Entrar"; }
+function conta() { const u = Auth.current(); $("pedBtn").hidden = !u; $("adminBtn").hidden = !(u && u.role === "admin"); $("contaBtn").href = u ? "profile.html" : "index.html"; $("contaBtn").lastElementChild.textContent = u ? u.name.split(" ")[0] : "Entrar"; }
 (async () => {
   renderCarrinho();
   if (Auth.token()) await Auth.refresh();
